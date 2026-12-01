@@ -162,6 +162,49 @@ a:focus-visible, .scroll:focus-visible {
 
 Never `outline:none` without a replacement. Use `:focus-visible` rather than `:focus` so mouse users do not see rings they did not ask for.
 
+## No light and dark mode toggle
+
+Not a WCAG failure, but a page with two themes should let the reader choose. Keep the system setting as the default, and let a saved choice override it. Define the colours once per theme on `<html>`:
+
+```css
+:root { color-scheme: light dark; --bg:#fff; --ink:#1b1b1b; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg:#141414; --ink:#f0f0f0; }
+}
+:root[data-theme="dark"] { color-scheme: dark; --bg:#141414; --ink:#f0f0f0; }
+:root[data-theme="light"] { color-scheme: light; }
+```
+
+Apply a saved choice before the page paints, with a small script at the top of `<head>`, so the page never flashes the other theme:
+
+```html
+<script>
+  try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+</script>
+```
+
+Then a real button that says what it does and which state it is in:
+
+```html
+<button type="button" id="theme" aria-pressed="false">Dark mode</button>
+<script>
+  const root = document.documentElement, btn = document.getElementById("theme");
+  const isDark = () => root.dataset.theme ? root.dataset.theme === "dark"
+                                           : matchMedia("(prefers-color-scheme: dark)").matches;
+  const sync = () => btn.setAttribute("aria-pressed", String(isDark()));
+  btn.addEventListener("click", () => {
+    root.dataset.theme = isDark() ? "light" : "dark";
+    try { localStorage.setItem("theme", root.dataset.theme); } catch {}
+    sync();
+  });
+  sync();
+</script>
+```
+
+Give the button a visible `:focus-visible` ring and at least 24x24 CSS pixels. If readers need a way back to "follow my system setting", use three radio buttons (System, Light, Dark) in a `<fieldset>` with a `<legend>` instead of one button, and remove the saved value when they pick System.
+
+After adding it, run the crossed rows of the matrix in `SKILL.md` Step 2: the toggle's light under a dark system, and its dark under a light system.
+
 ## Animation with no reduced-motion guard
 
 If the page animates, guard it. If it does not animate, there is nothing to add - say so rather than claiming credit for a media query that guards nothing.

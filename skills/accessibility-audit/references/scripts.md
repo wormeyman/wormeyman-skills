@@ -137,6 +137,13 @@ Run once per theme. Covers the things Lighthouse either does not test or reports
     thMissingScope: document.querySelectorAll('th:not([scope])').length,
     imagesMissingAlt: document.querySelectorAll('img:not([alt])').length,
     bodyScrollsSideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    // Candidates only: anything whose name mentions a theme. Read them, then audit the real one.
+    themeToggle: [...document.querySelectorAll('button,[role="button"],[role="switch"],input[type="radio"],input[type="checkbox"],select')]
+      .map(el=>({ tag: el.tagName.toLowerCase(),
+        name: (el.getAttribute('aria-label') || el.textContent || el.getAttribute('title') || '').trim().slice(0,40),
+        pressed: el.getAttribute('aria-pressed') ?? el.getAttribute('aria-checked') ?? (el.checked ?? null) }))
+      .filter(t=>/theme|dark|light|mode|appearance/i.test(t.name)),
+    paintedTheme: document.documentElement.dataset.theme || document.documentElement.className || '(no attribute; follows the system setting)',
     focusableWithNoVisibleFocus: (() => {
       const bad=[...document.querySelectorAll('a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])')]
         .filter(el=>{
@@ -161,6 +168,8 @@ Reading the output:
 - `thMissingScope` above 0 is a fix even though Lighthouse says nothing.
 - `bodyScrollsSideways: true` fails reflow. Check it again at a 320px viewport.
 - `prefersDarkSupported: false` means the page ships no dark-theme rules, so the two theme runs will agree. Report the matrix as confirmatory rather than as two findings. Treat it as a prompt to confirm, never as permission to skip the second run: cross-origin stylesheets throw on `cssRules` and are counted as `false`, so a themed page served from a CDN can report `false` and still have a dark theme.
+- `themeToggle` lists controls whose name mentions a theme. An empty list on a page with `prefersDarkSupported: true` means there is no toggle: report it as a recommendation, not a failure. A non-empty list is only candidates, so read each one.
+- `paintedTheme` is what the toggle set on `<html>`. Compare it with `scheme`, which is only the system setting. When they differ, you are in a crossed run.
 - `focusableWithNoVisibleFocus` lists anything that takes focus and shows nothing. The probe focuses each candidate, reads its computed style, and restores focus afterwards. It catches `outline:none` with no replacement, which is the single most common focus bug.
 
 ---
