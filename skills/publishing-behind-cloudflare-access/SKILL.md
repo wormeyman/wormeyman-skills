@@ -41,8 +41,13 @@ Free for up to 50 users. Two recipients costs nothing.
    meaningless one: it becomes the public hostname.
 3. **Attach Access to the Worker.** Workers & Pages > your Worker > Access >
    Protect this Worker behind Access > All traffic. Policy: sign-in by email
-   address, listing each person.
-4. **Turn the URL on.** Set `"workers_dev": true`, redeploy.
+   address, listing each person. Or create it from the command line, if the
+   login has Access write (see below): `cf zero-trust access applications
+   create --body '{...}'` with a `worker` destination, as in
+   `references/api-recipes.md`. Read it back with `... applications get <id>`
+   before step 4.
+4. **Turn the URL on.** Set `"workers_dev": true` (`workersDev: true` in a
+   `cf` project's `cloudflare.config.ts`), redeploy.
 5. **Verify before sending the link.** See below.
 
 Attaching Access **to the Worker** rather than to a hostname covers its
@@ -113,6 +118,13 @@ the issuer and expiry, refetches the keys once for an unknown key ID, and serves
 call returns `9999: access.api.error.not_enabled`, including reads. Creating the
 organization over the API does not substitute for the button.
 
+**After that, the application itself can be automated.** On 2026-11-30 the
+`cf` CLI, signed in with its own OAuth login, created a Worker-scoped Access
+app, its policy and its login settings in one `applications create` call. The
+same account's `wrangler` login had no Access scope at all. So do not assume
+the dashboard: run the group probe below under each login you have (`cf
+--profile <name>`), and use whichever one passes.
+
 **Cloudflare MCP tokens are commonly read-only.** Reads succeed and writes fail
 with `10000: Authentication error`, which reads like a broken credential rather
 than a scope limit. Probe before planning around it:
@@ -147,6 +159,8 @@ scope list.
 | **"Protect all Workers"** locks every Worker in the account, including unrelated ones | Protect the single Worker. Check what else is in the account first. |
 | Moving a business domain to Cloudflare to host one page | Nameserver change moves MX too, risking email. Use `*.workers.dev` instead. |
 | One-time PIN is no longer the default login method | Since June 2026 new orgs get the Cloudflare IdP. Add OTP explicitly if the recipient has no Cloudflare account. |
+| **Everyone has an account in a Google Workspace the team already uses as a login** | Use it instead of the PIN. Set `allowed_idps` to that one provider and `auto_redirect_to_identity: true`, so the URL goes straight to Google's sign-in, with no PIN email to lose to a mail scanner. Recipients outside that Workspace still need the PIN, so list both providers when the audience is mixed. |
+| **Adding a login provider to the team changes every app with `allowed_idps: []`** | An empty list offers every provider in the team. Measured: a Google login added for one page appeared on another, and let in an address through a domain rule that was never meant for that login. Set `allowed_idps` on every app that should not offer the new provider. |
 | **`allowed_idps: []` read back from the API looks like "no logins allowed"** | It means the opposite: unrestricted, so every configured provider is offered. The per-Worker dashboard flow leaves it empty, and an app created another way may have OTP pinned - so two apps on one account can differ here and both be right. Compare the rendered login pages before changing anything; with OTP configured they came back identical. Do not "fix" the empty one. |
 | Reading a config back is not the same as testing it | Policies are the gate, not the app record. An application can exist, be bound to the right Worker, and admit nobody, because the policies live on a separate endpoint (`/access/apps/{id}/policies`). Fetch those too. |
 | Blocked users still see "a code has been emailed to you" | By design. Judge by whether the code works, never by the message. |
@@ -189,8 +203,15 @@ works on a read-only token:
 | `connection` | Means |
 |---|---|
 | `cloudflare` | Signed in via the Cloudflare IdP. **No PIN was ever sent.** |
-| `onetimepin` | The PIN path worked, which is what recipients will use. |
+| `onetimepin` | The PIN path worked, which is what PIN recipients will use. |
+| `google` | Signed in with a Google login provider. No PIN was sent. |
 | *no entry at all* | No successful login. This is what a correctly refused address looks like - note it is not an explicit deny, because a refused address never gets far enough to produce one. |
+
+**The log is short-lived; the user list is not.** On a free Zero Trust plan the
+authentication log measured about one day deep. To answer "has this person ever
+signed in", read `cf zero-trust access users list`: it keeps every user who has
+ever signed in to any app in the team, with `last_successful_login`. It does not
+say which app, so a team that hosts several pages cannot tell them apart there.
 
 ## When not to use this
 
