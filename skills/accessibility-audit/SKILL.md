@@ -82,6 +82,20 @@ Never a single run. Minimum three:
 
 `emulate` persists across navigations, so set it once per theme and run everything for that theme before switching.
 
+### A page with a theme toggle
+
+**`emulate` sets the system theme, and a toggle overrides it.** A toggle usually writes a class or a `data-theme` attribute on `<html>`, and its CSS beats the `prefers-color-scheme` rule. So the two system runs above test what the page does when the toggle is left alone. They never test the toggle's own light and dark, and a toggle can paint its own set of colours.
+
+Add the two crossed runs, so the matrix is four desktop runs plus mobile:
+
+| Run | Setup |
+|---|---|
+| Toggle light, system dark | `emulate` dark, press the toggle until the page is light, then audit |
+| Toggle dark, system light | `emulate` light, press the toggle until the page is dark, then audit |
+
+- **Read back what the page painted, not `matchMedia`.** `matchMedia` reports the system setting, so it says "dark" while a toggle shows light. Read the toggle's attribute (`document.documentElement.dataset.theme`) and the body's background colour instead.
+- **A navigation audit reloads the page.** If the toggle saves its choice (usually in `localStorage`), the reload keeps it. If it does not, the reload throws the choice away. Then run `lighthouse_audit` with `mode: "snapshot"` after pressing the toggle, and run the contrast sweep the same way.
+
 ### Running it from the CLI instead
 
 `lighthouse_audit` needs the chrome-devtools MCP. When you do not have it - CI, a
@@ -176,6 +190,14 @@ These are real WCAG failures with no Lighthouse audit behind them. Run the **str
 - **Color as the only signal.** Status shown by red text alone, a colored rail with no text label, a chart series distinguished only by hue. Run the **polarity probe** from `references/scripts.md`, then read what it surfaces.
   The trap is not the empty cell, it is the **full** one. `+$1,000` and `+$130` are both complete, specific, correctly formatted values, and on a real page the first was good news and the second was bad, distinguishable only by being green or red. Asking "what does a colorblind user lose here" answers "nothing, the numbers are right there" and you move on. **Ask instead whether the text alone reveals which direction is better.** A signed number, a bare percentage, a date, a name: none of them carry polarity.
 - **Two colors encoding opposite states.** Run the **status-pair luminance check** from `references/scripts.md`. Contrast tools compare each color to its background; both can pass and still be the same brightness as each other, leaving hue as the only difference. Greyscale and color vision deficiency both erase hue.
+- **A light and dark mode toggle.** Any page that ships both themes should also let the reader pick one, because the system setting is not always the reader's choice (a shared computer, a bright room, a work laptop locked to one setting). This is not a WCAG failure. Report a missing toggle as a recommendation, and audit one that exists:
+  - It is a real `<button>` (or a group of radio buttons), not a clickable `div`, with a name that says what it does, such as "Dark mode".
+  - It says which theme is on: `aria-pressed` on a two-way button, or the checked radio in a light, dark and system group.
+  - It is reachable with Tab, shows a visible focus ring, and is at least 24x24 CSS pixels (WCAG 2.5.8).
+  - It keeps the choice across pages and visits, and applies it before the first paint, so the page does not flash the other theme on load. A small inline script in `<head>` that reads `localStorage` does this.
+  - It still follows the system setting until the reader makes a choice.
+
+  The structural check reports `themeToggle` to find candidates. Run the crossed rows in Step 2 against whatever it finds. `references/fixes.md` has a pattern that meets every point above.
 - **Focus visibility.** Tab through interactively. Anything focusable needs a visible `:focus-visible` state, including containers you just gave `tabindex="0"`.
 - **Reflow.** At 320px wide, the page body must not scroll sideways. Wide content scrolls inside its own container. **Use `emulate` to get to 320px, not `resize_page`** - `resize_page` sets the browser window, which has a floor around 500px on macOS and silently gives you a 500px viewport while reporting success. Ask the page what it actually got:
 
@@ -202,6 +224,8 @@ Report per theme. "95 in both themes" and "95 light, 77 dark" are very different
 
 **If the page ships no `prefers-color-scheme` rules at all, say the matrix was confirmatory.** Plenty of sites have one theme. Reporting three identical runs as though they were three independent findings overstates the work and buries the real ones. Say the site has a single theme, that you verified it rather than assumed it, and move on. The structural check reports `prefersDarkSupported` for exactly this call - but treat a `false` there as a prompt to confirm by running the other theme, never as permission to skip it.
 
+**A page with two themes and no toggle gets a recommendation, not a failure.** Say so in plain words, and keep it apart from the WCAG findings so it does not read as a failing grade.
+
 **Watch the denominator on mobile.** Mobile runs fewer audits than desktop, so a one-point gap between them is usually arithmetic rather than a defect. Compare the failure lists, not the scores, before reporting a difference.
 
 ## Step 6 - Fix, then verify
@@ -227,6 +251,8 @@ State the before and after numbers per theme. If a number did not move, say so r
 | "Score went 77 to 95, done" | Re-run every theme. And name what caps the remaining 5. |
 | "It scored 0, the page must be broken" | 0 with nothing passed and nothing failed means the run failed. Check `runtimeError` and retry. |
 | "Desktop 96, mobile 95, so mobile is worse" | Mobile runs fewer audits. Compare failure lists, not scores. |
+| "I emulated dark and light, so both themes are tested" | Not on a page with a toggle. `emulate` sets the system theme; the toggle's own light and dark are the crossed runs in Step 2. |
+| "`matchMedia` says dark, so the page is dark" | It reports the system setting. A toggle can show light at the same time. Read the attribute and the painted background. |
 
 ## Verifying this skill still works
 
