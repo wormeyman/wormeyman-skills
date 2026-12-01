@@ -34,6 +34,48 @@ npx wrangler deploy          # deploys, no URL
 npx wrangler deploy          # URL now live, behind login
 ```
 
+## cf project (cloudflare.config.ts), fail-closed Worker
+
+Measured 2026-11-30 with `cf` 1.0.0-rc.6. `cloudflare.config.ts` has no assets
+directory field, so a small `wrangler.config.ts` names it, and `package.json`
+lists `cf`, `wrangler` and `@cloudflare/workers-types` (with `"type": "module"`).
+Pin the project's `cf` to the same release as the global CLI: a beta.32 project
+read build output format v0 while `cf-wrangler build` wrote v1, and every
+deploy failed with "no root config found".
+
+```ts
+// cloudflare.config.ts
+import { bindings, defineConfig } from "cf/config";
+export default defineConfig({
+  accountId: "<account id>",
+  worker: {
+    name: "<opaque name>",
+    compatibilityDate: "2026-11-01",
+    entrypoint: "./src/index.ts",        // references/fail-closed-worker.ts
+    workersDev: false,                   // true only after Access reads back right
+    previewUrls: false,
+    assets: { runWorkerFirst: true },
+    env: {
+      ASSETS: bindings.assets(),
+      ACCESS_TEAM: bindings.text("https://<team>.cloudflareaccess.com"),
+      ACCESS_AUD: bindings.text("<the Access app's aud>"),
+    },
+  },
+});
+
+// wrangler.config.ts
+import { defineWranglerConfig } from "wrangler/experimental-config";
+export default defineWranglerConfig({ assetsDirectory: "./public" });
+```
+
+```bash
+pnpm exec cf-wrangler build && pnpm exec cf deploy --prebuilt --profile <name>
+# "No targets deployed" while workersDev is false is correct.
+```
+
+pnpm needs `allowBuilds: { esbuild: true, workerd: true }` in
+`pnpm-workspace.yaml`, or the install stops on ignored build scripts.
+
 ## Wrap artifact HTML for self-hosting
 
 Artifact source has no document skeleton. Add one, plus a language and a
