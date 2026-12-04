@@ -8,8 +8,9 @@ Claude Code tolerates frontmatter that is not valid YAML. The `skills` CLI
 behind skills.sh does not: it skips the skill with a warning, so a broken
 description silently drops a skill from every `npx skills add` install. This
 runs the same checks in CI, plus the naming rules from the Agent Skills spec
-(https://agentskills.io/specification) and a check that the README and the
-plugin manifests stay in step with the skills directory.
+(https://agentskills.io/specification), a check that every references/ file a
+SKILL.md names exists and every one it holds is named, and a check that the
+README and the plugin manifests stay in step with the skills directory.
 
 Run from the repo root: uv run scripts/validate_skills.py
 """
@@ -68,6 +69,34 @@ def check_skill(skill_dir: Path) -> list[str]:
     return errors
 
 
+REF_RE = re.compile(r"references/[A-Za-z0-9._/-]*[A-Za-z0-9_-]")  # trailing "." is sentence punctuation
+
+
+def check_references(skill_dir: Path) -> list[str]:
+    """Every references/ path SKILL.md names exists, and every references/ file is named.
+
+    A reference file only loads when SKILL.md points at it, so a broken pointer
+    loses its content silently and an unnamed file is never read.
+    """
+    where = f"skills/{skill_dir.name}"
+    skill_md = skill_dir / "SKILL.md"
+    if not skill_md.is_file():
+        return []  # check_skill already reports it
+    named = set(REF_RE.findall(skill_md.read_text(encoding="utf-8")))
+    errors = [
+        f"{where}/SKILL.md: names {ref}, which does not exist"
+        for ref in sorted(named)
+        if not (skill_dir / ref).is_file()
+    ]
+    ref_dir = skill_dir / "references"
+    if ref_dir.is_dir():
+        for path in sorted(ref_dir.rglob("*")):
+            rel = path.relative_to(skill_dir).as_posix()
+            if path.is_file() and not path.name.startswith(".") and rel not in named:
+                errors.append(f"{where}/{rel}: never named in SKILL.md, so it is never read")
+    return errors
+
+
 def check_manifests() -> list[str]:
     errors = []
     for rel in (".claude-plugin/marketplace.json", ".claude-plugin/plugin.json"):
@@ -93,7 +122,7 @@ def check_manifests() -> list[str]:
 
 def main() -> int:
     skill_dirs = sorted(p for p in (ROOT / "skills").iterdir() if p.is_dir())
-    errors = [e for d in skill_dirs for e in check_skill(d)]
+    errors = [e for d in skill_dirs for e in check_skill(d) + check_references(d)]
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     for d in skill_dirs:
