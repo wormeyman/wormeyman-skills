@@ -164,7 +164,17 @@ Never `outline:none` without a replacement. Use `:focus-visible` rather than `:f
 
 ## No light and dark mode toggle
 
-Not a WCAG failure, but a page with two themes should let the reader choose. Keep the system setting as the default, and let a saved choice override it. Define the colours once per theme on `<html>`:
+Not a WCAG failure, but a page with two themes should let the reader choose, because the system setting is not always the reader's choice (a shared computer, a bright room, a work laptop locked to one setting). Report a missing toggle as a recommendation.
+
+Check a toggle that exists, or one you build, against every point:
+
+- It is a real `<button>` (or a group of radio buttons), not a clickable `div`, with a name that says what it does, such as "Dark mode".
+- It says which theme is on: `aria-pressed` on a two-way button, or the checked radio in a light, dark and system group.
+- It is reachable with Tab, shows a visible focus ring, and is at least 24x24 CSS pixels (WCAG 2.5.8).
+- It keeps the choice across pages and visits, and applies it before the first paint, so the page does not flash the other theme on load. A small inline script in `<head>` that reads `localStorage` does this.
+- It still follows the system setting until the reader makes a choice.
+
+The pattern below meets all five. Keep the system setting as the default, and let a saved choice override it. Define the colours once per theme on `<html>`:
 
 ```css
 :root { color-scheme: light dark; --bg:#fff; --ink:#1b1b1b; }

@@ -255,8 +255,8 @@ overlap at all:
 
 | Theme | What Lighthouse flags |
 | --- | --- |
-| Dark | `p.dark-fail`, `span.status.good` |
-| Light | `p.light-fail`, and four `<th>` |
+| Dark | `p.dark-fail`, `p.fade-fail`, `span.status.good` |
+| Light | `p.light-fail`, `p.fade-fail`, and four `<th>` |
 
 Fix everything the dark run reports and five failures remain, still at 62. A
 stable score across themes is not evidence that the themes are equally sound, and
@@ -289,15 +289,18 @@ worth 7 points and belongs to the `<html>` tag, and you do not write that tag.
 
 #### Does it actually work?
 
-The fixture carries ten planted defects and a manifest in its source comment.
-Eight are caught by script and split across the two themes. A ninth needs the
-focus probe. The tenth, state carried by color alone, has no automated check
-anywhere, and the skill says so rather than implying the manual pass is optional.
+The fixture carries eleven planted defects and a manifest in its source comment.
+Nine are caught by script and split across the two themes. One of those, text
+faded with `opacity`, is caught only by a sweep that composites the fade, because
+the computed color passes. A tenth needs the focus probe. The last, state
+carried by color alone, has no automated check anywhere, and the skill says so
+rather than implying the manual pass is optional.
 
-While verifying it I found an eleventh defect I had not planted: a hardcoded green
-in the fixture's own status column, never redefined for dark, failing at 3.12:1.
-The sweep caught it before I did, which is the most reassuring thing I can say
-about it.
+While verifying it I found a defect I had not planted: a hardcoded green in the
+fixture's own status column, never redefined for dark, failing at 3.12:1. The
+sweep caught it before I did, which is the most reassuring thing I can say about
+it. The expected results are in
+[`references/verifying.md`](skills/accessibility-audit/references/verifying.md).
 
 ### [`publishing-behind-cloudflare-access`](skills/publishing-behind-cloudflare-access)
 
