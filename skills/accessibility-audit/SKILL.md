@@ -63,13 +63,15 @@ Build a second copy with `<html lang="en">`. You author body content, not the `<
 
 ## Step 2 - Run the theme matrix
 
-Never a single run. Minimum three:
+Never a single run. Desktop and mobile, each in every theme the page has:
 
 | Run | Setup |
 |---|---|
 | Desktop light | `emulate` with `colorScheme: "light"`, then `lighthouse_audit` |
 | Desktop dark | `emulate` with `colorScheme: "dark"`, then `lighthouse_audit` |
-| Mobile | `lighthouse_audit` with `device: "mobile"` - reflow and tap-target rules only run here |
+| Mobile light and dark | the same `emulate` call, then `lighthouse_audit` with `device: "mobile"` |
+
+Mobile runs the same audits as desktop (76 on Lighthouse 13.7.0, measured 2026-12-04; `target-size` runs on both). It is worth running because the page itself changes at 412px: a menu button appears, tables stack, columns hide. Lighthouse has no reflow audit at all; the 320px check is in Step 4.
 
 `emulate` persists across navigations, so run everything for one theme before switching. **But each `emulate` call resets every setting it leaves out.** A later call with only a viewport puts the theme back to the system's, and one with only `colorScheme` puts the viewport back to the window's width. So pass every setting you need in each call, and read the theme back (Step 4, Reflow, shows how).
 
@@ -114,13 +116,13 @@ Lighthouse's contrast audit (axe) also composites `opacity`, so neither tool is 
 
 These are real WCAG failures with no Lighthouse audit behind them. Run the **structural check** from `references/scripts.md`, then verify by hand:
 
-- **Keyboard access to scrollable regions.** Any `overflow-x: auto` container holding a wide table or code block is unreachable by keyboard without `tabindex="0"`. Lighthouse does not run axe's `scrollable-region-focusable` rule at all.
+- **Keyboard access to scrollable regions.** Any `overflow-x: auto` container holding a wide table or code block needs `tabindex="0"`, a role and a label. Lighthouse does not run axe's `scrollable-region-focusable` rule at all. Chrome (158, measured) lets Tab reach a scroller with nothing focusable inside even without `tabindex`, so a hand test in Chrome can reach a region the structural check flags. That is not a contradiction: not every browser does this, and the region still has no name.
 - **Table header semantics.** `th` without `scope`, and first-column cells marked up as `td` when they are functionally row headers. Lighthouse's table audits return "not applicable" and tell you nothing.
 - **Color as the only signal.** Status shown by red text alone, a colored rail with no text label, a chart series distinguished only by hue. Run the **polarity probe** from `references/scripts.md`, then read what it surfaces.
   The trap is the **full** cell, not the empty one. `+$1,000` and `+$130` are both complete, correct values, and on a real page one was good news and the other bad, told apart only by green or red. **Ask whether the text alone reveals which direction is better.** A signed number, a bare percentage, a date, a name: none of them carry polarity. For the fix, and why `aria-label` is the wrong one, read "The hard case" in `references/fixes.md`.
 - **Two colors encoding opposite states.** Run the **status-pair luminance check** from `references/scripts.md`. Contrast tools compare each color to its background; both can pass and still be the same brightness as each other, leaving hue as the only difference. Greyscale and color vision deficiency both erase hue.
 - **A light and dark mode toggle.** This is not a WCAG item: report a missing one as a recommendation. When the structural check lists `themeToggle` candidates, run the crossed rows in Step 2, then check each candidate against "No light and dark mode toggle" in `references/fixes.md`.
-- **Focus visibility.** Tab through interactively. Anything focusable needs a visible `:focus-visible` state, including containers you just gave `tabindex="0"`.
+- **Focus visibility.** Reload the page, then Tab through it from the top. The structural check focuses elements as it runs, so without a reload the first Tab starts wherever it stopped. Anything focusable needs a visible `:focus-visible` state, including containers you just gave `tabindex="0"`.
 - **Reflow.** At 320px wide, the page body must not scroll sideways. Wide content scrolls inside its own container. **Use `emulate` to get to 320px, not `resize_page`** - `resize_page` sets the browser window, which has a floor around 500px on macOS and silently gives you a 500px viewport while reporting success. Ask the page what it actually got:
 
   ```js
@@ -148,7 +150,7 @@ Report per theme. "95 in both themes" and "95 light, 77 dark" are very different
 
 **A page with two themes and no toggle gets a recommendation, not a failure.** Say so in plain words, and keep it apart from the WCAG findings so it does not read as a failing grade.
 
-**Watch the denominator on mobile.** Mobile runs fewer audits than desktop, so a one-point gap between them is usually arithmetic rather than a defect. Compare the failure lists, not the scores, before reporting a difference.
+**Compare failure lists across devices, not scores.** Desktop and mobile run the same audits, so a different score means a different element failed at 412px. Find which one before reporting the gap.
 
 ## Step 6 - Fix, then verify
 
@@ -172,7 +174,7 @@ State the before and after numbers per theme. If a number did not move, say so r
 | "I'll read the Lighthouse JSON to find failures" | It is hundreds of KB. Use the extractor. |
 | "Score went 77 to 95, done" | Re-run every theme. And name what caps the remaining 5. |
 | "It scored 0, the page must be broken" | 0 with nothing passed and nothing failed means the run failed. Check `runtimeError` and retry. |
-| "Desktop 96, mobile 95, so mobile is worse" | Mobile runs fewer audits. Compare failure lists, not scores. |
+| "Desktop 96, mobile 95, close enough" | Something failed only at 412px. Compare failure lists, not scores. |
 | "I emulated dark and light, so both themes are tested" | Not on a page with a toggle. `emulate` sets the system theme; the toggle's own light and dark are the crossed runs in Step 2. |
 | "`matchMedia` says dark, so the page is dark" | It reports the system setting. A toggle can show light at the same time. Read the attribute and the painted background. |
 

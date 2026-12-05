@@ -6,12 +6,18 @@ git hook, a headless box - the CLI does the same job:
 ```bash
 npx -y lighthouse@latest "$URL" \
   --only-categories=accessibility \
-  --output=json --output-path=./report.json \
+  --output=json --output-path=./report-desktop-light.json \
   --chrome-flags="--headless=new --blink-settings=preferredColorScheme=1" \
-  --quiet
+  --preset=desktop --quiet
 ```
 
-Feed `report.json` straight to the extractor in `scripts.md`.
+**Without `--preset=desktop` the CLI emulates a phone** (412x823, measured on
+Lighthouse 13.7.0). So that flag makes the desktop runs, and leaving it off makes
+the mobile runs. Run all four: desktop and mobile, each with
+`preferredColorScheme=1` and `=0`. `--output-path` needs a path Lighthouse can
+write to from its own working folder; an absolute path is safest.
+
+Feed each report straight to the extractor in `scripts.md`.
 
 ## The default theme is dark
 
@@ -58,6 +64,17 @@ Confirm it landed rather than assuming - the report records what was used:
 ```python
 json.load(open("report.json"))["configSettings"]["screenEmulation"]["width"]   # 320, not 412
 ```
+
+## Steps 3 and 4 without the MCP
+
+The contrast sweep, structural check and probes in `scripts.md` run inside the
+page, and the Lighthouse CLI cannot run script there. The closest stand-in that
+worked (2026-12-04): start Chrome headless with the same `--blink-settings` flag
+and `--remote-debugging-port`, open the page over the Chrome DevTools Protocol,
+run each script with `Runtime.evaluate`, and set 320px with
+`Emulation.setDeviceMetricsOverride`. Node's built-in `WebSocket` is enough; no
+package is needed. Say in the report that the scripts ran in a second browser
+with the same flag, not inside the Lighthouse run.
 
 ## MCP or CLI
 
