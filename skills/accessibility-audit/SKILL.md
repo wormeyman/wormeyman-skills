@@ -25,18 +25,9 @@ If a page has forms, modals, or heavy ARIA, run that skill too. Do not re-derive
 
 **Lighthouse only ever audits the theme the browser is currently rendering.** It does not test both. A theme-aware page audited once has been half audited, and the half you skipped is usually the worse one.
 
-Two measured examples, both reproducible:
-
 A real page scored **87 in dark mode with zero contrast findings**. Forced to light, the same page scored **77 with 41 failing elements**. The single run was not a smaller version of the truth. It was the wrong answer.
 
-Worse, the score does not have to move at all. `references/fixture.html` scores **62 in both themes** - and the contrast failures behind that identical number do not overlap at all:
-
-| | Elements Lighthouse flags |
-|---|---|
-| Dark | `p.dark-fail`, `p.fade-fail`, `span.status.good` |
-| Light | `p.light-fail`, `p.fade-fail`, and four `<th>` |
-
-Fix everything the dark run reports and the page still has five contrast failures in light, still scoring 62. **A stable score across themes is not evidence the themes are equally sound.** Always run the matrix in Step 2.
+The score does not even have to move. The skill's fixture scores **62 in both themes**, and the contrast failures behind that identical number do not overlap. **A stable score across themes is not evidence the themes are equally sound.** Always run the matrix in Step 2.
 
 ---
 
@@ -80,7 +71,9 @@ Never a single run. Minimum three:
 | Desktop dark | `emulate` with `colorScheme: "dark"`, then `lighthouse_audit` |
 | Mobile | `lighthouse_audit` with `device: "mobile"` - reflow and tap-target rules only run here |
 
-`emulate` persists across navigations, so set it once per theme and run everything for that theme before switching.
+`emulate` persists across navigations, so run everything for one theme before switching. **But each `emulate` call resets every setting it leaves out.** A later call with only a viewport puts the theme back to the system's, and one with only `colorScheme` puts the viewport back to the window's width. So pass every setting you need in each call, and read the theme back (Step 4, Reflow, shows how).
+
+No chrome-devtools MCP (CI, a git hook, a headless box)? Use the Lighthouse CLI, and read `references/lighthouse-cli.md` before the first CLI run. With no theme flag the CLI audits the **dark** theme. That file has the flag for each theme and for a true 320px run.
 
 ### A page with a theme toggle
 
@@ -96,73 +89,9 @@ Add the two crossed runs, so the matrix is four desktop runs plus mobile:
 - **Read back what the page painted, not `matchMedia`.** `matchMedia` reports the system setting, so it says "dark" while a toggle shows light. Read the toggle's attribute (`document.documentElement.dataset.theme`) and the body's background colour instead.
 - **A navigation audit reloads the page.** If the toggle saves its choice (usually in `localStorage`), the reload keeps it. If it does not, the reload throws the choice away. Then run `lighthouse_audit` with `mode: "snapshot"` after pressing the toggle, and run the contrast sweep the same way.
 
-### Running it from the CLI instead
+### Reading the results
 
-`lighthouse_audit` needs the chrome-devtools MCP. When you do not have it - CI, a
-git hook, a headless box - the CLI does the same job:
-
-```bash
-npx -y lighthouse@latest "$URL" \
-  --only-categories=accessibility \
-  --output=json --output-path=./report.json \
-  --chrome-flags="--headless=new --blink-settings=preferredColorScheme=1" \
-  --quiet
-```
-
-Feed `report.json` straight to the extractor in `references/scripts.md`.
-
-**The default theme is dark, and almost nobody expects that.** A single
-`npx lighthouse` run with no theme flag audits the dark half and reports a number
-that reads like the whole answer. Measured on Lighthouse 13.4.1 with
-`--headless=new`, against a page built to fail contrast only in dark:
-
-| `--chrome-flags` | Painted | Score |
-|---|---|---|
-| *(none)* | **dark** | 84 |
-| `--blink-settings=preferredColorScheme=0` | **dark** | 84 |
-| `--blink-settings=preferredColorScheme=1` | light | 100 |
-| `--blink-settings=preferredColorScheme=2` or `=3` | light | 100 |
-| `--force-dark-mode` | **dark** | 84 |
-
-So the enum is `0=dark, 1=light`, anything above clamps to light. Every dark run
-painted the page's *own* `@media (prefers-color-scheme: dark)` colours, so these
-set the real media query rather than Chrome's auto-darkening. **Always pass the
-flag explicitly**, both themes, rather than leaning on a default that is not what
-you would guess and is free to change.
-
-This inverts the usual advice. [lighthouse-ci#1022](https://github.com/GoogleChrome/lighthouse-ci/issues/1022)
-is the canonical thread on testing dark mode, and it closed without a working
-answer - `Sec-CH-Prefers-Color-Scheme`, `--force-dark-mode` and
-`--enable-features=WebContentsForceDark` were all reported as no-ops. It was
-written when dark was the hard one to reach. Today dark is free and **light** is
-the one you have to ask for. Do not follow that thread's advice; measure instead.
-`WebContentsForceDark` in particular is Chrome repainting a light page by
-algorithm, which is not the dark theme your users see.
-
-For a true 320px reflow run, the CLI takes the width directly, which is more
-reliable than resizing a window:
-
-```bash
---screenEmulation.mobile --screenEmulation.width=320 \
-  --screenEmulation.height=800 --screenEmulation.deviceScaleFactor=2
-```
-
-Confirm it landed rather than assuming - the report records what was used:
-
-```python
-json.load(open("report.json"))["configSettings"]["screenEmulation"]["width"]   # 320, not 412
-```
-
-**Keep the MCP for the matrix when you have it.** The CLI cannot run script in
-the page, so while it can prove the viewport it used, it cannot prove which
-theme it actually painted - there you are trusting a flag. With `emulate` plus the contrast sweep you read `matchMedia` back in the
-`scheme` field and catch an emulation call that silently did not take. Use the
-CLI for CI, for viewport precision, and when there is no MCP; use the MCP when
-you need the run to prove what it tested.
-
-Gotchas that cost real time:
-
-- **A run reporting 0 across every category, with 0 passed *and* 0 failed, is a failed run, not a score.** Nothing was measured. Check `runtimeError` in the JSON and retry before you conclude anything. Live sites behind a WAF or CDN throw this: a real audit of a production WordPress site returned `ERRORED_DOCUMENT_REQUEST` with a 403 on the first attempt and scored 96 on an immediate retry, with no change to anything. The distinction matters because a genuine 0 and a failed run look identical in the summary, and only one of them is worth reporting.
+- **A run reporting 0 across every category, with 0 passed *and* 0 failed, is a failed run, not a score.** Nothing was measured. Check `runtimeError` in the JSON and retry before you conclude anything. A genuine 0 and a failed run look identical in the summary, and only one of them is worth reporting.
 - `lighthouse_audit` rejects `outputDirPath` outside the configured workspace roots. Omit it and take the temp path from the result, then copy the HTML report somewhere durable if you want to keep it.
 - The result summary's "Failed: N" counts every category, not just accessibility. Read the JSON for the real accessibility failures.
 - Never read `report.json` raw. It runs to hundreds of KB. Extract with the script in `references/scripts.md`.
@@ -175,7 +104,7 @@ Run the **contrast sweep** from `references/scripts.md` via `evaluate_script`, o
 
 It reports exact ratios, which is what you need to pick a replacement color.
 
-**It also composites `opacity`.** `opacity` fades the painted text toward its background and leaves `getComputedStyle(el).color` completely unchanged, so a sweep that reads the computed colour reports a clean pass on text that fails. Measured on a page already scoring 100 in both themes: an `opacity: .82` label put three light-theme cases under 4.5:1, worst 3.78, with the sweep still reporting zero failures. Check the `alpha` field on any finding - below 1 means the fade is part of the cause. This applies to your own fixes too: dimming a newly added label is the easiest way to introduce a failure while the tooling insists nothing changed.
+**It also composites `opacity`.** `opacity` fades the painted text toward its background and leaves `getComputedStyle(el).color` completely unchanged, so a sweep that reads the computed colour reports a clean pass on text that fails. On a page already scoring 100 in both themes, an `opacity: .82` label put three light-theme cases under 4.5:1, worst 3.78, while a computed-colour sweep reported zero failures. Check the `alpha` field on any finding - below 1 means the fade is part of the cause. This applies to your own fixes too: dimming a newly added label is the easiest way to introduce a failure while the tooling insists nothing changed.
 
 Lighthouse's contrast audit (axe) also composites `opacity`, so neither tool is better at everything. The sweep adds exact ratios, every element instead of a sample, and whichever theme you point it at. When the two disagree, find out which is right before believing either.
 
@@ -188,16 +117,9 @@ These are real WCAG failures with no Lighthouse audit behind them. Run the **str
 - **Keyboard access to scrollable regions.** Any `overflow-x: auto` container holding a wide table or code block is unreachable by keyboard without `tabindex="0"`. Lighthouse does not run axe's `scrollable-region-focusable` rule at all.
 - **Table header semantics.** `th` without `scope`, and first-column cells marked up as `td` when they are functionally row headers. Lighthouse's table audits return "not applicable" and tell you nothing.
 - **Color as the only signal.** Status shown by red text alone, a colored rail with no text label, a chart series distinguished only by hue. Run the **polarity probe** from `references/scripts.md`, then read what it surfaces.
-  The trap is not the empty cell, it is the **full** one. `+$1,000` and `+$130` are both complete, specific, correctly formatted values, and on a real page the first was good news and the second was bad, distinguishable only by being green or red. Asking "what does a colorblind user lose here" answers "nothing, the numbers are right there" and you move on. **Ask instead whether the text alone reveals which direction is better.** A signed number, a bare percentage, a date, a name: none of them carry polarity.
+  The trap is the **full** cell, not the empty one. `+$1,000` and `+$130` are both complete, correct values, and on a real page one was good news and the other bad, told apart only by green or red. **Ask whether the text alone reveals which direction is better.** A signed number, a bare percentage, a date, a name: none of them carry polarity. For the fix, and why `aria-label` is the wrong one, read "The hard case" in `references/fixes.md`.
 - **Two colors encoding opposite states.** Run the **status-pair luminance check** from `references/scripts.md`. Contrast tools compare each color to its background; both can pass and still be the same brightness as each other, leaving hue as the only difference. Greyscale and color vision deficiency both erase hue.
-- **A light and dark mode toggle.** Any page that ships both themes should also let the reader pick one, because the system setting is not always the reader's choice (a shared computer, a bright room, a work laptop locked to one setting). This is not a WCAG failure. Report a missing toggle as a recommendation, and audit one that exists:
-  - It is a real `<button>` (or a group of radio buttons), not a clickable `div`, with a name that says what it does, such as "Dark mode".
-  - It says which theme is on: `aria-pressed` on a two-way button, or the checked radio in a light, dark and system group.
-  - It is reachable with Tab, shows a visible focus ring, and is at least 24x24 CSS pixels (WCAG 2.5.8).
-  - It keeps the choice across pages and visits, and applies it before the first paint, so the page does not flash the other theme on load. A small inline script in `<head>` that reads `localStorage` does this.
-  - It still follows the system setting until the reader makes a choice.
-
-  The structural check reports `themeToggle` to find candidates. Run the crossed rows in Step 2 against whatever it finds. `references/fixes.md` has a pattern that meets every point above.
+- **A light and dark mode toggle.** This is not a WCAG item: report a missing one as a recommendation. When the structural check lists `themeToggle` candidates, run the crossed rows in Step 2, then check each candidate against "No light and dark mode toggle" in `references/fixes.md`.
 - **Focus visibility.** Tab through interactively. Anything focusable needs a visible `:focus-visible` state, including containers you just gave `tabindex="0"`.
 - **Reflow.** At 320px wide, the page body must not scroll sideways. Wide content scrolls inside its own container. **Use `emulate` to get to 320px, not `resize_page`** - `resize_page` sets the browser window, which has a floor around 500px on macOS and silently gives you a 500px viewport while reporting success. Ask the page what it actually got:
 
@@ -212,7 +134,7 @@ These are real WCAG failures with no Lighthouse audit behind them. Run the **str
 
   A run that believes it tested 320 and actually tested 500 will pass a page that breaks on a real phone.
 
-  **Each `emulate` call resets every setting it leaves out.** Measured: `emulate({colorScheme:"light"})`, then `emulate({viewport:"320x800x2,mobile,touch"})`, and the page read back `scheme: "dark"`. The reflow run had silently changed theme, so it was a dark 320px run wearing a light label. It works the other way too: a later call with only `colorScheme` puts the viewport back to the window's width. So pass every setting you need in each call, and read `width` and `scheme` back every time.
+  **This is where the reset rule from Step 2 bites.** Measured: `emulate({colorScheme:"light"})`, then `emulate({viewport:"320x800x2,mobile,touch"})`, and the page read back `scheme: "dark"`. The reflow run had silently changed theme, so it was a dark 320px run wearing a light label. Pass both settings in the one call, and read `width` and `scheme` back every time.
 
   If `width` reads 980 instead of 320, the emulation worked and the page has no `<meta name="viewport">`. Phones will show it as a shrunken desktop page. That is a finding, not a failed run.
 
@@ -230,7 +152,7 @@ Report per theme. "95 in both themes" and "95 light, 77 dark" are very different
 
 ## Step 6 - Fix, then verify
 
-Apply fixes, then **re-run the full matrix**. A fix verified in one theme is not verified.
+Before changing any markup or CSS, find the matching entry in `references/fixes.md`. Apply fixes, then **re-run the full matrix**. A fix verified in one theme is not verified.
 
 State the before and after numbers per theme. If a number did not move, say so rather than implying it did.
 
@@ -256,28 +178,12 @@ State the before and after numbers per theme. If a number did not move, say so r
 
 ## Verifying this skill still works
 
-`references/fixture.html` has eleven planted defects and a manifest in its source comment. Serve it and run the full workflow against it.
-
-Expected result. Ten of the eleven are caught by script:
-
-| Found in | Defect |
-|---|---|
-| Light run only | `.light-fail` contrast, 2.75:1 |
-| Dark run only | `.dark-fail` contrast, 2.03:1 |
-| Both runs | no `<main>`, no `lang`, `H1 H3` heading skip, missing `alt` |
-| Both runs | scroll region with no tab stop and no label |
-| Both runs | table with no caption and four `th` with no scope |
-| Both runs | `.fade-fail` at 2.45:1 light and 3.71:1 dark - **only if the sweep composites `opacity`** |
-| Focus probe | link with `outline:none` and no replacement |
-
-Defect 11 catches a sweep that does not composite `opacity`. Its token is redefined for both themes and clears 4.5:1 on either ground at full strength, so `getComputedStyle` reports a passing colour in both runs. Only compositing the `opacity` reveals it. **A run that finds defects 1 and 2 but reports the page clean of 11 has a sweep that skips `opacity`**, which is the regression this defect exists to catch.
-
-Defect 10 - state carried by color alone in the status column - has no *definitive* check. The polarity probe surfaces it as a candidate (`span.status.good`, text "caught", which does not reveal whether being caught is good or bad), alongside two false positives from `.light-fail` and `.dark-fail`, whose class names describe the planted defect rather than a UI state. **Three candidates, one real.** That ratio is the point: the probe generates leads, you decide. If a run reports the fixture clean on defect 10 without looking at the candidates, that is the failure the manual pass in Step 4 exists to prevent.
-
-If a script-detectable defect is missed, the skill has regressed. Fix the skill, not the fixture.
+After changing this skill or anything in `references/`, read `references/verifying.md` and run the full workflow against `references/fixture.html`. A missed defect that a script should catch means the skill has regressed.
 
 ## References
 
-- `references/scripts.md` - contrast sweep, token pre-check, structural check, Lighthouse JSON extractor
-- `references/fixes.md` - finding-to-fix patterns
+- `references/scripts.md` - contrast sweep, token pre-check, structural check, Lighthouse JSON extractor, polarity probe, status-pair luminance check
+- `references/fixes.md` - finding-to-fix patterns, including the theme toggle checklist
+- `references/lighthouse-cli.md` - running Lighthouse without the MCP: theme flags, 320px runs, MCP or CLI
+- `references/verifying.md` - what a run against the fixture should find
 - `references/fixture.html` - page with planted defects, for verifying this skill still works
