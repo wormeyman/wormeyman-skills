@@ -60,8 +60,8 @@ not the fixture.
 Run the fixture with a fresh agent that has only the changed skill, so it cannot
 lean on memory of the old text. Run it twice:
 
-- **With the chrome-devtools MCP.** Expect the light, dark and mobile runs, 10 of 11
+- **With the chrome-devtools MCP.** Expect desktop and mobile runs in both themes, 10 of 11
   defects caught by script, and 3 polarity candidates.
 - **With the CLI only.** Expect the agent to open `lighthouse-cli.md` and pass
-  `preferredColorScheme` both ways. A single CLI run with no theme flag is the
-  failure.
+  `preferredColorScheme` both ways, with `--preset=desktop` on the desktop runs. A
+  CLI run with no theme flag, or a "desktop" run at 412px, is the failure.

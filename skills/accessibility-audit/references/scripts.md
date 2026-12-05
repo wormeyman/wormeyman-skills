@@ -164,7 +164,7 @@ Reading the output:
 
 - `mainLandmarks` of 0 fails `landmark-one-main`. More than 1 is also wrong.
 - `headingOrder` should never skip a level. `H1 H2 H4` is a failure.
-- `scrollRegionsKeyboardReachable: false` means keyboard users cannot scroll your wide tables. Lighthouse does not test this.
+- `scrollRegionsKeyboardReachable: false` means a scroll region has no `tabindex` of 0 or more, so keyboard users cannot rely on reaching it. Lighthouse does not test this. Chrome (158, measured) lets Tab reach a scroller with nothing focusable inside anyway, so a hand test there can disagree with this field. Keep the finding: not every browser does that, and the region still needs a role and a label.
 - `thMissingScope` above 0 is a fix even though Lighthouse says nothing.
 - `bodyScrollsSideways: true` fails reflow. Check it again at a 320px viewport.
 - `prefersDarkSupported: false` means the page ships no dark-theme rules, so the two theme runs will agree. Report the matrix as confirmatory rather than as two findings. Treat it as a prompt to confirm, never as permission to skip the second run: cross-origin stylesheets throw on `cssRules` and are counted as `false`, so a themed page served from a CDN can report `false` and still have a dark theme.
@@ -179,9 +179,8 @@ Reading the output:
 The report runs to hundreds of KB. Never read it raw into context.
 
 ```python
-import json, glob, os
-f = sorted(glob.glob("/var/folders/*/*/T/chrome-devtools-mcp-*/report.json"),
-           key=os.path.getmtime)[-1]          # newest report
+import json, sys
+f = sys.argv[1]       # the report path lighthouse_audit prints, or the CLI's --output-path
 r = json.load(open(f))
 c = r["categories"]["accessibility"]
 print("SCORE:", round(c["score"]*100), "|", f)
@@ -193,7 +192,7 @@ for ref in c["auditRefs"]:
         print(f"\n### {a['id']} (weight {ref.get('weight')}) - {a.get('title')}")
         for it in (a.get("details") or {}).get("items", [])[:12]:
             n = it.get("node", {})
-            print("   -", (n.get("snippet") or "")[:120])
+            print("   -", n.get("selector", ""), "|", (n.get("snippet") or "")[:100])
             if n.get("explanation"):
                 print("     >>", n["explanation"][:200])
 
@@ -203,16 +202,12 @@ print("\nNOT APPLICABLE (nothing on the page to test - not a pass):")
 print(", ".join(na))
 ```
 
-The glob path is macOS, and it is only needed because `lighthouse_audit` writes to a temp directory it picks itself. On Linux those land under `/tmp`.
-
-Running the CLI instead, you name the path, so skip the glob entirely:
-
-```python
-r = json.load(open("./report.json"))       # --output-path=./report.json
-```
-
-Either way the rest of the script is identical - the JSON shape is the same from
-both. Run it once per theme and diff the failure lists, not the scores: two
+Save it as a file and pass the report path. `lighthouse_audit` writes to a temp
+directory it picks itself (under `/var/folders/` on macOS, `/tmp` on Linux) and
+prints the path in its result; the CLI writes wherever `--output-path` says. The
+JSON shape is the same from both. Each failing element prints with axe's selector,
+which says where it is; a snippet such as `<th>` alone does not. Identical lines
+are real separate elements: the fixture's four `<th>` print four times. Run it once per theme and diff the failure lists, not the scores: two
 themes can land on the same number with completely different failures behind it.
 
 Read the "not applicable" list. It is the honest answer to "what did this audit not check", and it is where the false confidence lives.
