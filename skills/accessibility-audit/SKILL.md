@@ -121,7 +121,7 @@ These are real WCAG failures with no Lighthouse audit behind them. Run the **str
 - **Color as the only signal.** Status shown by red text alone, a colored rail with no text label, a chart series distinguished only by hue. Run the **polarity probe** from `references/scripts.md`, then read what it surfaces.
   The trap is the **full** cell, not the empty one. `+$1,000` and `+$130` are both complete, correct values, and on a real page one was good news and the other bad, told apart only by green or red. **Ask whether the text alone reveals which direction is better.** A signed number, a bare percentage, a date, a name: none of them carry polarity. For the fix, and why `aria-label` is the wrong one, read "The hard case" in `references/fixes.md`.
 - **Two colors encoding opposite states.** Run the **status-pair luminance check** from `references/scripts.md`. Contrast tools compare each color to its background; both can pass and still be the same brightness as each other, leaving hue as the only difference. Greyscale and color vision deficiency both erase hue.
-- **A light and dark mode toggle.** This is not a WCAG item: report a missing one as a recommendation. When the structural check lists `themeToggle` candidates, run the crossed rows in Step 2, then check each candidate against "No light and dark mode toggle" in `references/fixes.md`.
+- **A light and dark mode toggle.** This is not a WCAG item, but treat it as a strong guideline, one step short of a rule: a page that ships both themes should let the reader pick one. When the structural check finds no `themeToggle`, adding one goes in the fix plan by default, built from "No light and dark mode toggle" in `references/fixes.md`. Leave it out only for a reason you can name in the report, such as a host page or app shell that already sets the theme, or an owner who has said no. When the check lists candidates, run the crossed rows in Step 2, then check each candidate against the same section.
 - **Focus visibility.** Reload the page, then Tab through it from the top. The structural check focuses elements as it runs, so without a reload the first Tab starts wherever it stopped. Anything focusable needs a visible `:focus-visible` state, including containers you just gave `tabindex="0"`.
 - **Reflow.** At 320px wide, the page body must not scroll sideways. Wide content scrolls inside its own container. **Use `emulate` to get to 320px, not `resize_page`** - `resize_page` sets the browser window, which has a floor around 500px on macOS and silently gives you a 500px viewport while reporting success. Ask the page what it actually got:
 
@@ -148,13 +148,15 @@ Report per theme. "95 in both themes" and "95 light, 77 dark" are very different
 
 **If the page ships no `prefers-color-scheme` rules at all, say the matrix was confirmatory.** Plenty of sites have one theme. Reporting three identical runs as though they were three independent findings overstates the work and buries the real ones. Say the site has a single theme, that you verified it rather than assumed it, and move on. The structural check reports `prefersDarkSupported` for exactly this call - but treat a `false` there as a prompt to confirm by running the other theme, never as permission to skip it.
 
-**A page with two themes and no toggle gets a recommendation, not a failure.** Say so in plain words, and keep it apart from the WCAG findings so it does not read as a failing grade.
+**A page with two themes and no toggle gets a strong recommendation, not a failure.** Keep it apart from the WCAG findings, so it does not read as a failing grade or get blamed for a score. Do not bury it either: give it its own short section after the findings, and include it in the fixes you offer unless one of the reasons in Step 4 applies. If one does, name it.
 
 **Compare failure lists across devices, not scores.** Desktop and mobile run the same audits, so a different score means a different element failed at 412px. Find which one before reporting the gap.
 
 ## Step 6 - Fix, then verify
 
 Before changing any markup or CSS, find the matching entry in `references/fixes.md`. Apply fixes, then **re-run the full matrix**. A fix verified in one theme is not verified.
+
+A page that ships two themes and has no toggle gets one with the other fixes, unless Step 4's reasons apply. Once it is in, the matrix grows to the crossed rows in Step 2. The same goes for a page you build or restyle: if it has both themes, give it the toggle from the start.
 
 State the before and after numbers per theme. If a number did not move, say so rather than implying it did.
 
@@ -175,6 +177,7 @@ State the before and after numbers per theme. If a number did not move, say so r
 | "Score went 77 to 95, done" | Re-run every theme. And name what caps the remaining 5. |
 | "It scored 0, the page must be broken" | 0 with nothing passed and nothing failed means the run failed. Check `runtimeError` and retry. |
 | "Desktop 96, mobile 95, close enough" | Something failed only at 412px. Compare failure lists, not scores. |
+| "No toggle is not a WCAG failure, so a footnote will do" | It is not a failure, but it is the default fix. Offer to add it with the others, or name the reason not to. |
 | "I emulated dark and light, so both themes are tested" | Not on a page with a toggle. `emulate` sets the system theme; the toggle's own light and dark are the crossed runs in Step 2. |
 | "`matchMedia` says dark, so the page is dark" | It reports the system setting. A toggle can show light at the same time. Read the attribute and the painted background. |
 
