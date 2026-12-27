@@ -23,7 +23,7 @@ number of other agent tools.
 | [`python-quality`](skills/python-quality) | Sets up strict linting and type checking for a Python repo, with a hook that checks each file as it is edited |
 | [`refactoring`](skills/refactoring) | Decides whether code is worth refactoring, from git history and the real test safety net |
 | [`sandboxed-execution`](skills/sandboxed-execution) | Picks a sandbox for code you do not trust, and proves it holds before running anything |
-| [`session-handoff`](skills/session-handoff) | Writes a self-contained prompt so a fresh session can pick up the work |
+| [`session-handoff`](skills/session-handoff) | Writes a self-contained prompt so a fresh session can pick up the work, and can start that session in a new tmux window |
 | [`tracker-consent-audit`](skills/tracker-consent-audit) | Measures what a WordPress food blog sends before visitors agree, and who put each tracker there |
 
 The design notes under [Skills](#skills) explain why each one is built the way
@@ -134,6 +134,12 @@ paragraphs paraphrasing it.
 
 It also warns against guessing. A wrong fact in a handoff is worse than an
 omission, because the next session will act on it.
+
+If you ask for a relaunch, it also opens a new tmux window, starts Claude there
+with the prompt, and checks that the new session answered. The prompt tells that
+session to report back and wait, so it doesn't start work while nobody is
+watching. Approvals are carried over with their exact limits, because "yes, once"
+turns into "yes" very easily when it's summarized.
 
 ### [`refactoring`](skills/refactoring)
 

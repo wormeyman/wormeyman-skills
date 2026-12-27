@@ -9,7 +9,9 @@ description: >-
   chat", "write me a handoff", "copy a prompt so I can resume this tomorrow", or
   "I want to start fresh on this" - even if they never say the words "skill" or
   "handoff". Trigger it any time the intent is capturing the current work state
-  into a portable prompt for a future context-free session.
+  into a portable prompt for a future context-free session. Also use it when the
+  user wants the fresh session started for them, as in "hand off and relaunch in
+  a new tmux tab" or "restart this session in a new window".
 ---
 
 # Session handoff
@@ -39,6 +41,10 @@ writing, collect the concrete state so the prompt is specific and true:
   the prompt can point instead of dump.
 - **Gotchas and conventions** - anything a fresh session would get wrong: how to
   run tests, "don't push", auth quirks, house style, tools to prefer.
+- **Limits and approvals** - what the user allowed, refused, or allowed only once.
+  Keep the scope exactly as they gave it, and say which one-time approvals are
+  used up. "Two more reads, around the next fill-up" must not become "reads are
+  approved".
 
 Pull these from the actual conversation and the repo. When something is uncertain,
 check it (a quick `git log`, an `ls`) rather than guessing - a wrong fact in a
@@ -121,8 +127,47 @@ is found, say so plainly and print the prompt in a copyable block - a clipboard
 step that silently did nothing is the one failure the user cannot see, because
 they only find out when they paste stale content into the fresh session.
 
+## Start the new session, if the user asked
+
+Skip this unless they asked for a relaunch. A handoff on its own ends at the
+clipboard.
+
+1. **Save the prompt somewhere durable**, not the scratchpad, and outside git if
+   it holds anything private. Leave secrets out completely: the prompt becomes a
+   command-line argument, so other users on the machine can see it in `ps`.
+2. **End the prompt with how to start**: what to read, then report back and wait.
+   Name anything it must not touch until the user asks. Without that, the new
+   session may begin the next task while nobody is watching.
+3. **Open a window next to the current one.** `-d` keeps the user where they are.
+
+   ```bash
+   H=/absolute/path/to/handoff.md
+   tmux new-window -d -P -F '#{window_id}' -t <session>: -n <name> -c <repo> \
+     bash -c 'claude "$(cat "$1")"; exec "${SHELL:-bash}"' _ "$H"
+   ```
+
+   The prompt goes in as one argument, so backticks, quotes and `$` in it are
+   safe. The `exec` leaves a shell open after Claude exits. If the user starts
+   Claude through their own wrapper, use that. A fish function needs fish:
+   `fish --init-command "<wrapper> (cat '$H' | string collect)"` in place of the
+   `bash -c` part.
+4. **Check that it started.** Wait for it to settle, then run
+   `tmux capture-pane -p -t <window id>`. Look for its reply, not just an open
+   window: it can be stuck at a login, update or folder-trust question. Leave
+   those for the user to answer.
+5. **Tell the user** the window number and name, what the new session said, and
+   to close this one when ready. Two sessions editing one checkout overwrite each
+   other. Anything you started in the background here doesn't move to the new
+   session, so say what is still running.
+
+Never close your own window, and never run `tmux kill-server`: every session in
+that server goes with it, including this one. No tmux? Give the user the command
+to run in a new terminal: `claude "$(cat /absolute/path/to/handoff.md)"`.
+
 ## Close the loop
 
 After copying, confirm it's on the clipboard and **show the prompt in the chat**
 too, so the user can eyeball it before starting fresh and tell you to adjust
 anything. Keep the confirmation to a line - the prompt itself is the deliverable.
+If you started the new session yourself, a short summary and the file's path are
+enough.
