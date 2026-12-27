@@ -164,7 +164,7 @@ Never `outline:none` without a replacement. Use `:focus-visible` rather than `:f
 
 ## No light and dark mode toggle
 
-Not a WCAG failure, but a page with two themes should let the reader choose, because the system setting is not always the reader's choice (a shared computer, a bright room, a work laptop locked to one setting). Report a missing toggle as a recommendation.
+Not a WCAG failure, but a strong guideline, one step short of a rule: a page with two themes should let the reader choose, because the system setting is not always the reader's choice (a shared computer, a bright room, a work laptop locked to one setting). When fixing a page that has no toggle, add one by default. Leave it out only for a reason you can name, as Step 4 in `SKILL.md` describes.
 
 Check a toggle that exists, or one you build, against every point:
 
